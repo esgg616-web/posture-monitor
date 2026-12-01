@@ -5,7 +5,7 @@
 //
 // ไม่มีภาพหรือข้อมูลผู้ใช้ผ่าน Service Worker — แคชเฉพาะไฟล์โปรแกรมที่ดาวน์โหลดมา
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const SHELL_CACHE = `pm-shell-${VERSION}`;
 const RUNTIME_CACHE = 'pm-mediapipe-v1';   // แยกจากเวอร์ชันแอป → อัปเดตแอปแล้วไม่ต้องโหลดโมเดลใหม่
 
@@ -24,6 +24,8 @@ const SHELL_FILES = [
   './js/config.js',
   './js/context.js',
   './js/device.js',
+  './js/eval-ui.js',
+  './js/evaluation.js',
   './js/face-engine.js',
   './js/head-pose.js',
   './js/main.js',

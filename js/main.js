@@ -31,11 +31,17 @@ import { buildReport, loadSessions, saveSession, previousSession, ISSUE_LABELS }
 import {
   loadSettings, saveSettings, sanitizeSettings, hasPrivacyAck, setPrivacyAck, clearAllStoredData,
 } from './settings.js';
+import {
+  EvalRecorder, buildProtocol, protocolDuration, aggregate, saveTrial, loadTrials, clearTrials,
+  summaryCSV, confusionCSV, logCSV, LABEL_TEXT,
+} from './evaluation.js';
+import { EvalUI } from './eval-ui.js';
 import { Overlay } from './overlay.js';
 import { UI } from './ui.js';
 
 const video = document.getElementById('video');
 const ui = new UI();
+const evalUi = new EvalUI();
 const overlay = new Overlay(document.getElementById('overlay'));
 const device = detectDevice();
 const lowFps = device.isMobile ? ADAPTIVE_FPS.mobileLow : ADAPTIVE_FPS.desktopLow;
@@ -90,6 +96,12 @@ const state = {
   audio: null,
   lastReport: null,
   latest: null,
+
+  // โหมดทดสอบความแม่นยำ
+  evalRec: new EvalRecorder({ transitionSec: 3 }),
+  evalRun: null,       // {mode, steps, idx, stepStart, total, startT}
+  evalTrials: loadTrials(),
+  evalLastUi: 0,
 };
 state.eff = effectiveProfile(state.profile, state.settings);
 
@@ -185,6 +197,7 @@ async function openCamera(deviceId = null) {
 }
 
 function stopCamera() {
+  if (state.evalRun) finishEval();
   state.running = false;
   state.camera?.stop();
   state.camera = null;
@@ -302,6 +315,7 @@ function processFrame(now) {
     ui.setFatigue(fat);
     ui.setSummary('none', people.length ? 'คนในภาพไม่ใช่คนเดิม — รอผู้ใช้กลับมา' : 'ขยับให้เห็นศีรษะและไหล่ในกรอบภาพ');
     tickTask(t, {}, { ok: false, still: false });
+    evalFrame(t, dt, { reason: 'absent' });
     setTargetFps(t, false);
     return;
   }
@@ -350,6 +364,7 @@ function processFrame(now) {
     ui.updateMetrics(null);
     ui.setFatigue(state.fatigue.update({ severity: 0, paused: true, dt, now: t }));
     state.stats.add(dt, { kind: 'unclear' });
+    evalFrame(t, dt, { reason: 'unclear', values });
     if (!state.task) ui.setSummary('poor', q.reasons.join(' · ') || 'ข้อมูลไม่เพียงพอ');
     setTargetFps(t, false);
     return;
@@ -362,6 +377,7 @@ function processFrame(now) {
     ui.updateMetrics(null);
     ui.setFatigue(state.fatigue.update({ severity: 0, paused: true, dt, now: t }));
     state.stats.add(dt, { kind: 'notLive' });
+    evalFrame(t, dt, { reason: 'notLive', values });
     if (!state.task) ui.setSummary('notlive', 'ตรวจไม่พบการเคลื่อนไหวจริง (ไม่กะพริบตา/ไม่ขยับเลย) — หยุดนับคะแนนจนกว่าจะพบการเคลื่อนไหว');
     setTargetFps(t, false);
     return;
@@ -385,6 +401,7 @@ function processFrame(now) {
   if (fat.alert) deliverPostureAlert(flagged, t);
 
   state.stats.add(dt, paused ? { kind: 'paused' } : { kind: 'evaluated', items, worst });
+  evalFrame(t, dt, paused ? { reason: 'moving', values } : { items, values, distanceCm: m.distanceCm });
 
   overlay.draw(lm, m, { items }, { mirror: state.mirror, gazeDownThreshold: FACE.gazeDownThreshold });
   ui.updateMetrics(items, m, { paused });
@@ -453,6 +470,7 @@ function updateSummary(ctx, fat, flagged, q) {
 /** เตือนท่านั่ง: ไล่ระดับ ป๊อปอัป → เสียงนุ่ม → เสียงชัด · จำกัดครั้ง/ชม. · เคารพ Quiet Hours */
 function deliverPostureAlert(flagged, t) {
   state.lastAlertKeys = flagged.map((i) => i.specKey);
+  if (state.evalRun) return; // ระหว่างทดสอบความแม่นยำไม่รบกวนผู้ทดสอบ
   const d = state.alerts.decide(t, new Date(), state.settings);
   state.stats.noteAlert(d.allowed);
   if (!d.allowed) {
@@ -470,6 +488,7 @@ function deliverPostureAlert(flagged, t) {
 
 function deliverBreak() {
   const s = state.settings;
+  if (state.evalRun) return;
   if (s.quietEnabled && inQuietHours(new Date(), s.quietStart, s.quietEnd)) return;
   state.stats.noteBreakReminder();
   ui.setSummary('break', `นั่งต่อเนื่องมา ${s.breakMinutes} นาทีแล้ว`);
@@ -646,6 +665,7 @@ function startRebase(t) {
 
 function startCameraButton() {
   if (!state.running) return;
+  if (state.evalRun) return ui.toast('กำลังทดสอบความแม่นยำอยู่ — จบการทดสอบก่อน');
   if (state.task?.type === 'manual') return ui.toast('กำลังปรับเทียบ 2 ท่าอยู่ — ทำให้เสร็จหรือยกเลิกก่อน');
   state.history.clear();
   state.shift.reset();
@@ -678,6 +698,8 @@ function falseAlarm() {
 
 function openCalibration() {
   if (!state.running) return;
+  if (state.evalRun) return ui.toast('กำลังทดสอบความแม่นยำอยู่ — จบการทดสอบก่อน');
+  evalUi.hide();
   if (state.task && state.task.type !== 'manual') state.task = null;
   Object.assign(state.calib, { phase: 'intro-good', good: null, bad: null, proposal: null, changed: [], error: '' });
   renderCalibration();
@@ -769,6 +791,142 @@ function onCalibSecondary() {
   }
 }
 
+// ───────────────────────── โหมดทดสอบความแม่นยำ ─────────────────────────
+
+const EVAL_SETUP_KEY = 'posture-monitor.eval-setup.v1';
+
+function evalDefaults() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(EVAL_SETUP_KEY) ?? 'null'); } catch { /* ignore */ }
+  const ids = new Set(state.evalTrials.map((t) => t.meta.participant));
+  // เสนอรหัสถัดไปที่ยังไม่ถูกใช้ (P01, P02, …)
+  let n = 1;
+  while (ids.has(`P${String(n).padStart(2, '0')}`)) n++;
+  return {
+    participant: `P${String(n).padStart(2, '0')}`,
+    device: d?.device ?? (device.isMobile ? 'phone' : 'laptop'),
+    light: d?.light ?? 'normal',
+    angle: d?.angle ?? 'front',
+    holdSec: d?.holdSec ?? 20,
+    rounds: d?.rounds ?? 2,
+  };
+}
+
+function evalEstimate() {
+  const s = evalUi.readSetup();
+  return protocolDuration(buildProtocol({ holdSec: s.holdSec, rounds: s.rounds }), state.evalRec.transitionSec);
+}
+
+function openEval() {
+  if (state.evalRun) return;
+  closeCalibration();
+  evalUi.showSetup({ defaults: evalDefaults(), calib: state.profile.source, estSec: 0, trialCount: state.evalTrials.length });
+  evalUi.setEstimate(evalEstimate());
+}
+
+function startEval() {
+  if (!state.running) return ui.toast('เปิดกล้องและเริ่มตรวจก่อน แล้วค่อยเริ่มทดสอบ');
+  if (state.task) return ui.toast('รอให้การปรับเทียบ/ปรับฐานเสร็จก่อน');
+  const s = evalUi.readSetup();
+  if (!s.participant) return ui.toast('กรุณาใส่รหัสผู้ทดสอบ เช่น P01 (ไม่ต้องใช้ชื่อจริง)');
+  try { localStorage.setItem(EVAL_SETUP_KEY, JSON.stringify(s)); } catch { /* ignore */ }
+
+  const t = nowSec();
+  const steps = s.mode === 'guided' ? buildProtocol({ holdSec: s.holdSec, rounds: s.rounds, seed: s.participant }) : null;
+  state.evalRec.start({
+    participant: s.participant, device: s.device, light: s.light, angle: s.angle,
+    calib: state.profile.source, mode: state.settings.mode,
+    protocol: s.mode === 'guided' ? `guided ${s.rounds}x${s.holdSec}s` : 'manual',
+  }, t);
+  state.evalRun = { mode: s.mode, steps, idx: 0, stepStart: t, startT: t,
+    total: steps ? protocolDuration(steps, state.evalRec.transitionSec) : null };
+  state.evalRec.setTruth(steps ? steps[0].label : 'good', t);
+  state.fatigue.reset();
+  evalUi.showRun(s.mode);
+  ui.toast(s.mode === 'guided' ? 'เริ่มทดสอบ — ทำท่าตามที่แสดงในการ์ด' : 'เริ่มทดสอบ — กดปุ่มบอกท่าที่กำลังทำทุกครั้งที่เปลี่ยนท่า');
+}
+
+function evalFrame(t, dt, info) {
+  const run = state.evalRun;
+  if (!run) return;
+  const rec = state.evalRec;
+  const trans = rec.transitionSec;
+
+  if (run.steps) {
+    const step = run.steps[run.idx];
+    if (t - run.stepStart >= step.sec + trans) {
+      run.idx++;
+      if (run.idx >= run.steps.length) return finishEval();
+      run.stepStart = t;
+      rec.setTruth(run.steps[run.idx].label, t);
+      chime('soft');
+    }
+  }
+
+  const r = rec.add(t, dt, info);
+
+  if (t * 1000 - state.evalLastUi < 200) return;
+  state.evalLastUi = t * 1000;
+  const truth = rec.trial.truth;
+  let live;
+  let liveOk = null;
+  if (r.counted) {
+    const groups = [...r.pred];
+    const said = groups.length ? groups.map((g) => LABEL_TEXT[g]).join(' + ') : 'ท่าดี';
+    liveOk = truth === 'good' ? !groups.length : groups.includes(truth);
+    live = `แอปตรวจได้: ${said} ${liveOk ? '✓ ตรงกับเฉลย' : '✗ ไม่ตรง'}`;
+  } else {
+    live = { absent: 'ไม่พบผู้ทดสอบในภาพ (ไม่นับ)', unclear: 'มองไม่ชัด (ไม่นับ)', notLive: 'ไม่พบการเคลื่อนไหวจริง (ไม่นับ)', moving: 'กำลังขยับ/ปรับฐาน (ไม่นับ)' }[info.reason]
+      ?? 'กำลังเปลี่ยนท่า (ไม่นับ)';
+  }
+  const step = run.steps?.[run.idx];
+  evalUi.updateRun({
+    stepText: run.steps
+      ? `ท่าที่ ${run.idx + 1}/${run.steps.length} · ผ่านไป ${Math.round(t - run.startT)} วิ`
+      : `กดบอกท่าเอง · ผ่านไป ${Math.round(t - run.startT)} วิ`,
+    label: truth,
+    transitionLeft: rec.transitionLeft(t),
+    secLeft: step ? Math.max(0, step.sec + trans - (t - run.stepStart)) : null,
+    progress: run.total ? Math.min(1, (t - run.startT) / run.total) : null,
+    live,
+    liveOk,
+  });
+}
+
+function finishEval() {
+  if (!state.evalRun) return;
+  state.evalRun = null;
+  const trial = state.evalRec.finish();
+  if (!trial || trial.evaluatedSec < 10) {
+    ui.toast('ข้อมูลที่ประเมินได้น้อยเกินไป (น้อยกว่า 10 วินาที) จึงไม่บันทึกรอบนี้', 5000);
+  } else {
+    const res = saveTrial(trial);
+    state.evalTrials = res.ok ? res.trials : [...res.trials];
+    if (!res.ok) ui.toast('พื้นที่เก็บในเครื่องใกล้เต็ม — ดาวน์โหลด CSV ข้อมูลดิบเก็บไว้ก่อนล้างผล', 7000);
+    showEvalResults();
+  }
+  openEval();
+}
+
+function showEvalResults() {
+  if (!state.evalTrials.length) return ui.toast('ยังไม่มีผลทดสอบ');
+  evalUi.renderResults(aggregate(state.evalTrials));
+  evalUi.el.dialog.showModal();
+}
+
+function downloadText(name, text) {
+  const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+
 // ───────────────────────── Service Worker / ออฟไลน์ ─────────────────────────
 
 async function registerServiceWorker() {
@@ -852,6 +1010,33 @@ el.btnClearCache.addEventListener('click', async () => {
   reg?.active?.postMessage({ type: 'clear-model-cache' });
   ui.toast('ลบไฟล์โมเดลที่แคชไว้แล้ว — จะดาวน์โหลดใหม่เมื่อเริ่มตรวจครั้งถัดไป');
   setTimeout(refreshOfflineStatus, 500);
+});
+
+// ทดสอบความแม่นยำ
+const ev = evalUi.el;
+document.getElementById('btn-eval').addEventListener('click', openEval);
+ev.start.addEventListener('click', startEval);
+ev.stop.addEventListener('click', finishEval);
+ev.close.addEventListener('click', () => evalUi.hide());
+ev.results.addEventListener('click', showEvalResults);
+ev.card.addEventListener('change', (e) => {
+  if (e.target.matches('#eval-hold, #eval-rounds, input[name="eval-mode"]')) evalUi.setEstimate(evalEstimate());
+});
+ev.labels.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-label]');
+  if (b && state.evalRun?.mode === 'manual') state.evalRec.setTruth(b.dataset.label, nowSec());
+});
+ev.dlSummary.addEventListener('click', () => downloadText(`posture-eval-summary-${stamp()}.csv`, summaryCSV(state.evalTrials)));
+ev.dlConfusion.addEventListener('click', () => downloadText(`posture-eval-confusion-${stamp()}.csv`, confusionCSV(aggregate(state.evalTrials))));
+ev.dlLog.addEventListener('click', () => downloadText(`posture-eval-log-${stamp()}.csv`, logCSV(state.evalTrials)));
+ev.dialogClose.addEventListener('click', () => ev.dialog.close());
+document.getElementById('eval-dialog-x').addEventListener('click', () => ev.dialog.close());
+ev.clear.addEventListener('click', () => {
+  if (!window.confirm('ลบผลทดสอบความแม่นยำทั้งหมดในเครื่องนี้? (ดาวน์โหลด CSV เก็บไว้ก่อนได้)')) return;
+  clearTrials();
+  state.evalTrials = [];
+  ev.dialog.close();
+  openEval();
 });
 
 // รายงาน

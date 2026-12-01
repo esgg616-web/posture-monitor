@@ -89,6 +89,7 @@
         <button id="btn-calibrate" class="btn" type="button" disabled title="บันทึกท่าปกติและท่าที่มักเผลอทำ เพื่อตั้งเกณฑ์เฉพาะตัวคุณ">ปรับเทียบ 2 ท่า</button>
         <button id="btn-camera-moved" class="btn" type="button" disabled title="วางกล้องใหม่แล้ว นั่งท่าปกติ แล้วกดปุ่มนี้">ขยับกล้อง</button>
         <button id="btn-false-alarm" class="btn" type="button" disabled title="ผ่อนเกณฑ์ของท่าที่กำลังเตือนลงเล็กน้อย">เตือนผิด</button>
+        <button id="btn-eval" class="btn" type="button" title="วัดว่าแอปตรวจจับท่าได้ถูกต้องกี่ %">ทดสอบความแม่นยำ</button>
 
         <span class="spacer"></span>
 
@@ -133,6 +134,46 @@
           <button id="calib-primary" class="btn btn-primary" type="button">เริ่ม</button>
           <button id="calib-secondary" class="btn" type="button">รอง</button>
           <button id="calib-cancel" class="btn btn-ghost" type="button">ยกเลิก</button>
+        </div>
+      </section>
+
+      <!-- โหมดทดสอบความแม่นยำ -->
+      <section id="eval-card" class="calib eval hidden" aria-live="polite">
+        <div id="eval-setup">
+          <h3>ทดสอบความแม่นยำ</h3>
+          <p class="calib-desc">แอปจะบอกให้ทำท่าทีละท่า แล้วเทียบกับสิ่งที่แอปตรวจจับได้ — ผลเก็บในเครื่องนี้เท่านั้น</p>
+          <div class="eval-form">
+            <label>รหัสผู้ทดสอบ <input id="eval-participant" type="text" maxlength="20" value="P01" autocomplete="off"></label>
+            <label>อุปกรณ์ <select id="eval-device"></select></label>
+            <label>แสง <select id="eval-light"></select></label>
+            <label>มุมกล้อง <select id="eval-angle"></select></label>
+            <label>ค้างท่าละ (วินาที) <input id="eval-hold" type="number" min="10" max="60" step="5" value="20"></label>
+            <label>จำนวนรอบ <input id="eval-rounds" type="number" min="1" max="3" step="1" value="2"></label>
+          </div>
+          <div class="eval-modes">
+            <label><input type="radio" name="eval-mode" value="guided" checked> ทำตามสคริปต์อัตโนมัติ (แนะนำ)</label>
+            <label><input type="radio" name="eval-mode" value="manual"> กดบอกท่าเอง</label>
+          </div>
+          <p id="eval-calib" class="hint"></p>
+          <p id="eval-est" class="hint"></p>
+          <div class="calib-actions">
+            <button id="eval-start" class="btn btn-primary" type="button">เริ่มทดสอบ</button>
+            <button id="eval-results" class="btn" type="button">ดูผลรวม</button>
+            <button id="eval-close" class="btn btn-ghost" type="button">ปิด</button>
+          </div>
+          <p id="eval-count" class="hint"></p>
+        </div>
+        <div id="eval-run" class="hidden">
+          <p id="eval-step" class="eval-step"></p>
+          <div id="eval-pose" class="eval-pose">–</div>
+          <p id="eval-how" class="calib-desc"></p>
+          <p id="eval-countdown" class="eval-countdown"></p>
+          <div class="calib-track"><div id="eval-fill" class="calib-fill"></div></div>
+          <p id="eval-live" class="eval-live"></p>
+          <div id="eval-labels" class="eval-labels hidden"></div>
+          <div class="calib-actions">
+            <button id="eval-stop" class="btn" type="button">จบการทดสอบ</button>
+          </div>
         </div>
       </section>
 
@@ -218,6 +259,25 @@
     </div>
   </dialog>
 
+  <!-- ───────── ผลทดสอบความแม่นยำ ───────── -->
+  <dialog id="eval-dialog" class="dialog dialog-wide" aria-labelledby="eval-title">
+    <div class="dialog-inner">
+      <header class="dialog-head">
+        <h2 id="eval-title">ผลทดสอบความแม่นยำ</h2>
+        <button id="eval-dialog-x" class="btn btn-icon" type="button" aria-label="ปิด">✕</button>
+      </header>
+      <div id="eval-report" class="report"></div>
+      <footer class="dialog-foot">
+        <button id="eval-clear" class="btn btn-danger" type="button">ล้างผลทดสอบทั้งหมด</button>
+        <span class="spacer"></span>
+        <button id="eval-dl-summary" class="btn" type="button">CSV สรุปรายรอบ</button>
+        <button id="eval-dl-confusion" class="btn" type="button">CSV confusion matrix</button>
+        <button id="eval-dl-log" class="btn" type="button">CSV ข้อมูลดิบ</button>
+        <button id="eval-dialog-close" class="btn btn-primary" type="button">ปิด</button>
+      </footer>
+    </div>
+  </dialog>
+
   <!-- ───────── ความเป็นส่วนตัว ───────── -->
   <dialog id="privacy-dialog" class="dialog" aria-labelledby="privacy-title">
     <form method="dialog" class="dialog-inner">
@@ -234,6 +294,7 @@
           <li>ค่าปรับเทียบท่าทาง (ตัวเลของศา/อัตราส่วน)</li>
           <li>การตั้งค่า (โหมด, Quiet Hours, การแจ้งเตือน)</li>
           <li>สรุปสถิติเซสชันย้อนหลังสูงสุด 20 รอบ (ตัวเลขเท่านั้น ไม่มีภาพ)</li>
+          <li>ผลทดสอบความแม่นยำ (รหัสผู้ทดสอบที่คุณตั้งเอง ท่าที่ทำ มุมที่วัดได้ — ไม่มีภาพ) ซึ่งดาวน์โหลดเป็น CSV ได้</li>
         </ul>
         <p>ข้อมูลเหล่านี้อยู่ใน localStorage ของเบราว์เซอร์นี้เท่านั้น และลบได้ทุกเมื่อที่ <b>ตั้งค่า → ข้อมูลในเครื่อง</b></p>
         <h3>การเชื่อมต่ออินเทอร์เน็ต</h3>
