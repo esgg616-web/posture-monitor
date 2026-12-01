@@ -170,4 +170,5 @@ export const RISK = { mediumAt: 20, highAt: 40 };
 export const SETTINGS_KEY = 'posture-monitor.settings.v1';
 export const SESSIONS_KEY = 'posture-monitor.sessions.v1';
 export const PRIVACY_KEY = 'posture-monitor.privacy-ack.v1';
+export const THEME_KEY = 'posture-monitor.theme';
 export const MAX_SAVED_SESSIONS = 20;

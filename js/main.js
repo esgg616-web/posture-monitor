@@ -36,12 +36,14 @@ import {
   summaryCSV, confusionCSV, logCSV, LABEL_TEXT,
 } from './evaluation.js';
 import { EvalUI } from './eval-ui.js';
+import { ThemeController } from './theme.js';
 import { Overlay } from './overlay.js';
 import { UI } from './ui.js';
 
 const video = document.getElementById('video');
 const ui = new UI();
 const evalUi = new EvalUI();
+const theme = new ThemeController();
 const overlay = new Overlay(document.getElementById('overlay'));
 const device = detectDevice();
 const lowFps = device.isMobile ? ADAPTIVE_FPS.mobileLow : ADAPTIVE_FPS.desktopLow;
@@ -989,6 +991,22 @@ el.selCamera.addEventListener('change', async (e) => {
     ui.setSummary('poor', cameraErrorMessage(err));
   }
 });
+
+// ธีม
+const btnTheme = document.getElementById('btn-theme');
+theme.onChange((t, pref) => {
+  btnTheme.setAttribute('aria-label', t === 'dark' ? 'สลับเป็นธีมสว่าง' : 'สลับเป็นธีมมืด');
+  for (const r of document.querySelectorAll('#theme-options input')) r.checked = r.value === pref;
+});
+btnTheme.addEventListener('click', () => theme.toggle());
+document.getElementById('theme-options').addEventListener('change', (e) => {
+  e.stopPropagation(); // ไม่ต้องบันทึกการตั้งค่าอื่นซ้ำ
+  theme.set(e.target.value);
+});
+// พิมพ์รายงานด้วยธีมสว่างเสมอ (ประหยัดหมึก อ่านง่าย)
+let themeBeforePrint = null;
+window.addEventListener('beforeprint', () => { themeBeforePrint = document.documentElement.dataset.theme; document.documentElement.dataset.theme = 'light'; });
+window.addEventListener('afterprint', () => { if (themeBeforePrint) document.documentElement.dataset.theme = themeBeforePrint; });
 
 // ตั้งค่า
 el.btnSettings.addEventListener('click', () => {

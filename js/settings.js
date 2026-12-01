@@ -1,5 +1,5 @@
 // settings.js — การตั้งค่าผู้ใช้ (โหมด, การแจ้งเตือน, Quiet Hours, พัก, ประหยัดพลังงาน) + localStorage
-import { DEFAULT_SETTINGS, SETTINGS_KEY, SESSIONS_KEY, PRIVACY_KEY, STORAGE_KEY } from './config.js';
+import { DEFAULT_SETTINGS, SETTINGS_KEY, SESSIONS_KEY, PRIVACY_KEY, STORAGE_KEY, THEME_KEY } from './config.js';
 
 const MODES = ['chair', 'bed', 'accessibility'];
 const METRICS = ['neck', 'pitch', 'forward', 'trunk', 'tilt', 'chin'];
@@ -48,7 +48,7 @@ export function setPrivacyAck(on, storage = globalThis.localStorage) {
 
 /** ลบทุกอย่างที่แอปเก็บในเครื่อง (ไม่รวมแคชไฟล์โมเดลใน Service Worker — ลบแยกด้วย clearModelCache) */
 export function clearAllStoredData(storage = globalThis.localStorage) {
-  for (const k of [SETTINGS_KEY, SESSIONS_KEY, PRIVACY_KEY, STORAGE_KEY]) {
+  for (const k of [SETTINGS_KEY, SESSIONS_KEY, PRIVACY_KEY, STORAGE_KEY, THEME_KEY]) {
     try { storage?.removeItem(k); } catch { /* ignore */ }
   }
 }

@@ -1,4 +1,4 @@
-# Posture Monitor — ตรวจท่านั่งแบบเรียลไทม์ (v1.1)
+# Posture Monitor — ตรวจท่านั่งแบบเรียลไทม์ (v1.2)
 
 Web App / PWA ที่รันในเบราว์เซอร์ทั้งหมด (HTML/CSS/JS + ES Modules ไม่ต้อง build)
 ใช้ MediaPipe Pose + Face Landmarker วิเคราะห์ท่านั่งจากเว็บแคมหรือกล้องมือถือ
@@ -16,7 +16,8 @@ python3 -m http.server 8080      # หรือ npm start
 
 - **มือถือ:** ต้องเป็น HTTPS เช่น deploy ขึ้น GitHub Pages / Netlify / Vercel (static ล้วน) หรือใช้ `ngrok http 8080` แล้ว "เพิ่มไปยังหน้าจอหลัก" เพื่อติดตั้งเป็นแอป
 - **พารามิเตอร์ URL:** `?model=full|lite`, `?fps=20`, `?hfov=70` (มุมมองกล้องจริง), `?face=0` (ปิด Face Landmarker)
-- **เทสต์:** `npm test` (Node 18+) — 88 เทสต์
+- **เทสต์:** `npm test` (Node 18+) — 94 เทสต์
+- **ธีม:** ปุ่ม ☀/☾ มุมขวาบนสลับสว่าง ↔ มืด (จำค่าไว้) หรือเลือก "ตามระบบ" ที่ ⚙︎ ตั้งค่า · พิมพ์รายงานเป็นธีมสว่างเสมอ
 
 ## ฟีเจอร์ทั้งหมด
 
@@ -89,6 +90,7 @@ posture-monitor/
 │   ├── stretches.js      [4] คลังท่ายืดเหยียด + เลือกท่าตามปัญหา
 │   ├── evaluation.js     [ทดสอบ] สคริปต์ทดสอบ, ตัวบันทึก, Accuracy/Sensitivity/Specificity/F1, CSV
 │   ├── eval-ui.js        [ทดสอบ] หน้าจอโหมดทดสอบและผลลัพธ์
+│   ├── theme.js          ธีมสว่าง/มืด (ค่าเริ่มต้นตามระบบ)
 │   ├── overlay.js        วาดโครงกระดูก + ป้ายตัวเลข
 │   └── ui.js             อัปเดต DOM, dialog ตั้งค่า, เรนเดอร์รายงาน
 ├── tests/                unit tests (node:test)

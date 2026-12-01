@@ -13,6 +13,14 @@
   <meta name="apple-mobile-web-app-title" content="Posture">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="preconnect" href="https://storage.googleapis.com" crossorigin>
+  <script>
+    // ตั้งธีมก่อนโหลด CSS เพื่อไม่ให้หน้าจอกะพริบ (ค่าเริ่มต้น = ตามระบบ)
+    try {
+      var t = localStorage.getItem('posture-monitor.theme');
+      if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.dataset.theme = t;
+    } catch (e) { document.documentElement.dataset.theme = 'light'; }
+  </script>
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -29,6 +37,10 @@
       <span id="badge-face" class="badge">ใบหน้า –</span>
       <span id="badge-fps" class="badge">– FPS</span>
       <span id="badge-offline" class="badge hidden">พร้อมออฟไลน์</span>
+      <button id="btn-theme" class="btn btn-icon theme-toggle" type="button" aria-label="สลับเป็นธีมมืด" title="สลับธีม สว่าง/มืด">
+        <svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+        <svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7Z"/></svg>
+      </button>
       <button id="btn-settings" class="btn btn-icon" type="button" aria-label="ตั้งค่า" title="ตั้งค่า">⚙︎</button>
     </div>
   </header>
@@ -196,6 +208,15 @@
         <h2 id="settings-title">ตั้งค่า</h2>
         <button class="btn btn-icon" value="close" aria-label="ปิด">✕</button>
       </header>
+
+      <fieldset>
+        <legend>ธีม</legend>
+        <div class="theme-switch" id="theme-options">
+          <label><input type="radio" name="theme" value="system"> ตามระบบ</label>
+          <label><input type="radio" name="theme" value="light"> สว่าง</label>
+          <label><input type="radio" name="theme" value="dark"> มืด</label>
+        </div>
+      </fieldset>
 
       <fieldset>
         <legend>โหมดการใช้งาน</legend>
