@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2563eb">
+  <meta name="description" content="ตรวจและแจ้งเตือนท่านั่งแบบเรียลไทม์ ประมวลผลบนเครื่องของคุณ 100%">
+  <title>Posture Monitor — ตรวจท่านั่งแบบเรียลไทม์</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Posture">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://storage.googleapis.com" crossorigin>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img class="logo" src="icons/icon-192.png" alt="" width="34" height="34">
+      <div>
+        <h1>Posture Monitor</h1>
+        <p>ตรวจท่านั่งแบบเรียลไทม์ · ประมวลผลบนเครื่องคุณ</p>
+      </div>
+    </div>
+    <div class="badges">
+      <span id="badge-model" class="badge">โมเดล –</span>
+      <span id="badge-face" class="badge">ใบหน้า –</span>
+      <span id="badge-fps" class="badge">– FPS</span>
+      <span id="badge-offline" class="badge hidden">พร้อมออฟไลน์</span>
+      <button id="btn-settings" class="btn btn-icon" type="button" aria-label="ตั้งค่า" title="ตั้งค่า">⚙︎</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage-col">
+      <div id="stage" class="stage mirrored">
+        <video id="video" playsinline muted autoplay></video>
+        <canvas id="overlay"></canvas>
+
+        <div class="hud-top">
+          <span id="pill-confidence" class="pill pill-idle">ยังไม่เริ่ม</span>
+          <span id="pill-distance" class="pill pill-info hidden">ระยะ –</span>
+          <span id="pill-motion" class="pill pill-motion hidden">กำลังเคลื่อนไหว</span>
+          <span id="pill-learning" class="pill pill-learning hidden">กำลังเรียนรู้ท่าปกติ</span>
+          <span id="pill-people" class="pill pill-info hidden">ล็อกเป้าหมาย</span>
+          <span id="pill-seated" class="pill pill-info hidden">นั่งต่อเนื่อง 0 นาที</span>
+        </div>
+
+        <div class="hud-bottom">
+          <div class="health">
+            <div class="health-label">
+              <span>พลังท่านั่ง <small id="fatigue-text">ภาระสะสม 0%</small></span>
+              <strong id="score-value">–</strong>
+            </div>
+            <div class="health-track"><div id="score-fill" class="health-fill" data-level="na"></div></div>
+          </div>
+        </div>
+
+        <div id="start-screen" class="start-screen">
+          <div class="start-card">
+            <h2>พร้อมตรวจท่านั่งหรือยัง?</h2>
+            <ul class="tips">
+              <li>วางกล้องที่ระดับสายตา ห่างประมาณ 60–100 ซม.</li>
+              <li>ให้เห็นศีรษะและไหล่ทั้งสองข้าง (เห็นถึงสะโพกยิ่งแม่นขึ้น)</li>
+              <li>ให้แสงมาจากด้านหน้าหรือด้านข้าง หลีกเลี่ยงการนั่งหันหลังให้หน้าต่าง</li>
+            </ul>
+
+            <div class="privacy-box">
+              <strong>ความเป็นส่วนตัว (PDPA)</strong>
+              <ul>
+                <li>ภาพจากกล้องประมวลผล <b>บนเครื่องของคุณเท่านั้น</b> ไม่มีการบันทึกภาพ/วิดีโอ และไม่ส่งภาพออกจากเครื่อง</li>
+                <li>เก็บในเครื่องเฉพาะ <b>ตัวเลข</b> (ค่าปรับเทียบ การตั้งค่า สรุปสถิติ) ลบได้ทุกเมื่อที่เมนูตั้งค่า</li>
+                <li>อินเทอร์เน็ตใช้เพื่อดาวน์โหลดไลบรารีและโมเดล AI ครั้งแรกเท่านั้น</li>
+              </ul>
+              <button id="btn-privacy-more" class="link-btn" type="button">อ่านรายละเอียดทั้งหมด</button>
+              <label class="consent"><input id="chk-privacy" type="checkbox"> ฉันเข้าใจและยินยอมให้ใช้กล้องเพื่อวิเคราะห์ท่านั่งบนเครื่องนี้</label>
+            </div>
+
+            <button id="btn-start" class="btn btn-primary btn-lg" type="button" disabled>เปิดกล้องและเริ่มตรวจ</button>
+            <p id="start-status" class="start-status" role="status" aria-live="polite"></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls" role="toolbar" aria-label="ควบคุม">
+        <button id="btn-end" class="btn btn-end" type="button" disabled>จบเซสชัน / ดูสรุปผล</button>
+        <button id="btn-calibrate" class="btn" type="button" disabled title="บันทึกท่าปกติและท่าที่มักเผลอทำ เพื่อตั้งเกณฑ์เฉพาะตัวคุณ">ปรับเทียบ 2 ท่า</button>
+        <button id="btn-camera-moved" class="btn" type="button" disabled title="วางกล้องใหม่แล้ว นั่งท่าปกติ แล้วกดปุ่มนี้">ขยับกล้อง</button>
+        <button id="btn-false-alarm" class="btn" type="button" disabled title="ผ่อนเกณฑ์ของท่าที่กำลังเตือนลงเล็กน้อย">เตือนผิด</button>
+
+        <span class="spacer"></span>
+
+        <label class="field">
+          <span>โหมด</span>
+          <select id="sel-mode"></select>
+        </label>
+        <label class="field hidden">
+          <span>กล้อง</span>
+          <select id="sel-camera" disabled></select>
+        </label>
+        <label class="toggle"><input id="chk-mirror" type="checkbox" checked><span>กลับภาพ</span></label>
+        <label class="toggle"><input id="chk-sound" type="checkbox"><span>เสียงเตือน</span></label>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div id="summary" class="summary" data-state="idle" aria-live="polite">
+        <div class="summary-head">
+          <div id="summary-state" class="summary-state">พร้อมเริ่ม</div>
+          <div class="score-now">คะแนนขณะนี้ <strong id="score-now">–</strong></div>
+        </div>
+        <div id="summary-text" class="summary-text"></div>
+      </div>
+
+      <!-- การ์ดปรับเทียบ 2 ท่า -->
+      <section id="calib-card" class="calib hidden" aria-live="polite">
+        <div class="calib-steps" id="calib-steps">
+          <span data-step="1">ท่าปกติ</span><span data-step="2">ท่าที่มักเผลอทำ</span><span data-step="3">ตรวจสอบ</span>
+        </div>
+        <h3 id="calib-title">ปรับเทียบ 2 ท่า</h3>
+        <p id="calib-desc" class="calib-desc"></p>
+        <div id="calib-progress" class="calib-progress hidden">
+          <div class="calib-track"><div id="calib-fill" class="calib-fill"></div></div>
+          <span id="calib-progress-text"></span>
+        </div>
+        <table id="calib-table" class="calib-table hidden">
+          <thead><tr><th>ตัวชี้วัด</th><th>ท่าปกติ</th><th>เริ่มเตือน</th><th>ไม่ดี</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div class="calib-actions">
+          <button id="calib-primary" class="btn btn-primary" type="button">เริ่ม</button>
+          <button id="calib-secondary" class="btn" type="button">รอง</button>
+          <button id="calib-cancel" class="btn btn-ghost" type="button">ยกเลิก</button>
+        </div>
+      </section>
+
+      <div id="metric-cards" class="metric-grid"></div>
+
+      <p id="profile-status" class="profile-status">เกณฑ์: ค่ามาตรฐาน</p>
+
+      <p class="disclaimer">
+        ค่าที่แสดงเป็นการประมาณจากภาพกล้องตัวเดียว ใช้เพื่อเตือนพฤติกรรม ไม่ใช่การวินิจฉัยทางการแพทย์
+        หากมีอาการปวดต่อเนื่องควรปรึกษานักกายภาพบำบัดหรือแพทย์ ·
+        <button id="btn-privacy-footer" class="link-btn" type="button">ความเป็นส่วนตัว (PDPA)</button>
+      </p>
+    </aside>
+  </main>
+
+  <!-- ───────── ตั้งค่า ───────── -->
+  <dialog id="settings-dialog" class="dialog" aria-labelledby="settings-title">
+    <form method="dialog" class="dialog-inner" id="settings-form">
+      <header class="dialog-head">
+        <h2 id="settings-title">ตั้งค่า</h2>
+        <button class="btn btn-icon" value="close" aria-label="ปิด">✕</button>
+      </header>
+
+      <fieldset>
+        <legend>โหมดการใช้งาน</legend>
+        <div id="mode-options" class="mode-options"></div>
+        <div id="a11y-options" class="a11y-options hidden">
+          <p class="hint">เลือกข้อที่ <b>ไม่ต้องการ</b> ให้ตรวจ — ผลจะวัดเทียบกับค่าเริ่มต้นของคุณเอง ไม่ใช่เกณฑ์มาตรฐาน</p>
+          <div id="a11y-metrics" class="check-grid"></div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>การแจ้งเตือน</legend>
+        <label class="row"><input id="set-sound" type="checkbox"> เปิดเสียงเตือน (ไล่ระดับ: ป๊อปอัป → เสียงนุ่ม → เสียงชัด)</label>
+        <label class="row">เตือนท่านั่งได้สูงสุด <input id="set-max-alerts" type="number" min="1" max="30" step="1" class="num"> ครั้ง/ชั่วโมง</label>
+        <label class="row"><input id="set-quiet" type="checkbox"> ช่วงเวลาห้ามเตือน (Quiet Hours)</label>
+        <div class="row indent">
+          ตั้งแต่ <input id="set-quiet-start" type="time" class="time"> ถึง <input id="set-quiet-end" type="time" class="time">
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>เตือนพัก (Ergonomics Break)</legend>
+        <label class="row"><input id="set-break" type="checkbox"> ชวนลุกเดินยืดเส้นเมื่อนั่งต่อเนื่องครบ</label>
+        <label class="row indent"><input id="set-break-min" type="number" min="10" max="180" step="5" class="num"> นาที (นับใหม่เมื่อคุณออกจากกล้อง ≥ 1 นาที)</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>ประหยัดพลังงาน</legend>
+        <label class="row"><input id="set-adaptive" type="checkbox"> ลด FPS อัตโนมัติเมื่อนั่งนิ่งในท่าที่ดี</label>
+        <label class="row"><input id="set-wakelock" type="checkbox"> กันหน้าจอดับขณะตรวจ (Wake Lock)</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>ข้อมูลในเครื่อง</legend>
+        <p id="offline-status" class="hint">สถานะออฟไลน์: กำลังตรวจสอบ…</p>
+        <div class="row-actions">
+          <button id="btn-clear-data" class="btn btn-danger" type="button">ลบค่าปรับเทียบ การตั้งค่า และประวัติ</button>
+          <button id="btn-clear-cache" class="btn" type="button">ลบไฟล์โมเดลที่แคชไว้</button>
+        </div>
+      </fieldset>
+
+      <footer class="dialog-foot">
+        <button class="btn btn-primary" value="close">เสร็จสิ้น</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ───────── รายงานสรุปผล ───────── -->
+  <dialog id="report-dialog" class="dialog dialog-wide" aria-labelledby="report-title">
+    <div class="dialog-inner">
+      <header class="dialog-head no-print">
+        <h2 id="report-title">สรุปผลการประเมินท่านั่ง</h2>
+        <button id="btn-report-x" class="btn btn-icon" type="button" aria-label="ปิด">✕</button>
+      </header>
+      <div id="report-body" class="report"></div>
+      <footer class="dialog-foot no-print">
+        <button id="btn-report-print" class="btn" type="button">พิมพ์ / บันทึก PDF</button>
+        <button id="btn-report-close" class="btn" type="button">ปิด</button>
+        <button id="btn-report-new" class="btn btn-primary" type="button">เริ่มเซสชันใหม่</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- ───────── ความเป็นส่วนตัว ───────── -->
+  <dialog id="privacy-dialog" class="dialog" aria-labelledby="privacy-title">
+    <form method="dialog" class="dialog-inner">
+      <header class="dialog-head">
+        <h2 id="privacy-title">ประกาศความเป็นส่วนตัว (PDPA)</h2>
+        <button class="btn btn-icon" value="close" aria-label="ปิด">✕</button>
+      </header>
+      <div class="prose">
+        <h3>ภาพและวิดีโอจากกล้อง</h3>
+        <p>แอปนี้วิเคราะห์ภาพจากกล้องด้วย AI ที่ทำงาน <b>ภายในเบราว์เซอร์บนอุปกรณ์ของคุณ</b> ภาพแต่ละเฟรมถูกใช้คำนวณตำแหน่งข้อต่อแล้วทิ้งทันที
+          <b>ไม่มีการบันทึกภาพหรือวิดีโอ ไม่มีการอัปโหลด และไม่มีเซิร์ฟเวอร์ใดรับภาพของคุณ</b></p>
+        <h3>ข้อมูลที่เก็บในเครื่องของคุณ</h3>
+        <ul>
+          <li>ค่าปรับเทียบท่าทาง (ตัวเลของศา/อัตราส่วน)</li>
+          <li>การตั้งค่า (โหมด, Quiet Hours, การแจ้งเตือน)</li>
+          <li>สรุปสถิติเซสชันย้อนหลังสูงสุด 20 รอบ (ตัวเลขเท่านั้น ไม่มีภาพ)</li>
+        </ul>
+        <p>ข้อมูลเหล่านี้อยู่ใน localStorage ของเบราว์เซอร์นี้เท่านั้น และลบได้ทุกเมื่อที่ <b>ตั้งค่า → ข้อมูลในเครื่อง</b></p>
+        <h3>การเชื่อมต่ออินเทอร์เน็ต</h3>
+        <p>ใช้เพื่อดาวน์โหลดไลบรารีและโมเดล MediaPipe จาก cdn.jsdelivr.net และ storage.googleapis.com ในการเปิดครั้งแรก แล้วเก็บแคชไว้ในเครื่องเพื่อใช้ออฟไลน์
+          การดาวน์โหลดไฟล์ทั่วไปทำให้ผู้ให้บริการเห็นที่อยู่ IP ของคุณตามปกติ แต่ <b>ไม่มีข้อมูลท่าทาง สถิติ หรือภาพใดถูกส่งไป</b> แอปไม่มีคุกกี้ติดตามหรือระบบวิเคราะห์การใช้งาน</p>
+        <h3>สิทธิ์ของคุณ</h3>
+        <ul>
+          <li>หยุดใช้กล้องได้ทุกเมื่อด้วยปุ่ม "จบเซสชัน" หรือปิดสิทธิ์กล้องในการตั้งค่าเบราว์เซอร์</li>
+          <li>ลบข้อมูลทั้งหมดที่แอปเก็บไว้ได้ทันทีจากเมนูตั้งค่า</li>
+          <li>ถอนความยินยอมได้โดยลบข้อมูลในเครื่อง ระบบจะถามความยินยอมใหม่ก่อนเปิดกล้องครั้งถัดไป</li>
+        </ul>
+        <p class="hint">ผลการประเมินเป็นการประมาณเพื่อปรับพฤติกรรม ไม่ใช่การวินิจฉัยทางการแพทย์</p>
+      </div>
+      <footer class="dialog-foot">
+        <button class="btn btn-primary" value="close">เข้าใจแล้ว</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
