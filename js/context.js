@@ -7,11 +7,11 @@ import { LM, vis } from './metrics.js';
 export function classifyContext({ speed, m, lm, frame, yawBase = 0 }, cfg) {
   if (speed > cfg.movingSpeed) return 'moving';
 
-  if (m?.face && Number.isFinite(m.headYaw) && Math.abs(m.headYaw - yawBase) > cfg.turnYawDeg) {
+  if (m?.view !== 'side' && m?.face && Number.isFinite(m.headYaw) && Math.abs(m.headYaw - yawBase) > cfg.turnYawDeg) {
     return 'turning';
   }
 
-  if (m?.valid && lm && frame) {
+  if (m?.valid && m.view !== 'side' && lm && frame) {
     const cx = m.shoulderMidPx.x;
     for (const i of [LM.LEFT_WRIST, LM.RIGHT_WRIST]) {
       if (vis(lm[i]) < 0.5) continue;

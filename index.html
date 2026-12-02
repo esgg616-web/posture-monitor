@@ -37,6 +37,8 @@
       <span id="badge-face" class="badge">ใบหน้า –</span>
       <span id="badge-fps" class="badge">– FPS</span>
       <span id="badge-offline" class="badge hidden">พร้อมออฟไลน์</span>
+      <span id="badge-research" class="badge badge-research hidden"></span>
+      <button id="btn-research" class="btn btn-icon btn-text" type="button" title="โหมดวิจัย: รหัสผู้เข้าร่วม กลุ่ม การส่งออกข้อมูล">วิจัย</button>
       <button id="btn-theme" class="btn btn-icon theme-toggle" type="button" aria-label="สลับเป็นธีมมืด" title="สลับธีม สว่าง/มืด">
         <svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
         <svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7Z"/></svg>
@@ -147,6 +149,31 @@
           <button id="calib-secondary" class="btn" type="button">รอง</button>
           <button id="calib-cancel" class="btn btn-ghost" type="button">ยกเลิก</button>
         </div>
+      </section>
+
+      <!-- ตรวจสอบความแม่นยำด้วยภาพนิ่ง (โหมดวิจัย) -->
+      <section id="val-card" class="calib hidden" aria-live="polite">
+        <h3>ตรวจสอบความแม่นยำด้วยภาพนิ่ง</h3>
+        <p id="val-hint" class="calib-desc">ให้ผู้เข้าร่วมนั่งนิ่ง แล้วกดจับภาพ ระบบจะค้างภาพและค่ามุม ณ ขณะนั้น เพื่อนำไปเทียบกับการวัดจากภาพถ่ายด้านข้าง (ImageJ/โปรแทรกเตอร์)</p>
+        <div class="calib-actions">
+          <button id="val-capture" class="btn btn-primary" type="button">จับภาพและค่ามุมตอนนี้</button>
+          <button id="val-countdown" class="btn" type="button">นับถอยหลัง 3 วิ แล้วจับ</button>
+          <button id="val-close" class="btn btn-ghost" type="button">ปิด</button>
+        </div>
+        <div id="val-pending" class="val-pending hidden">
+          <canvas id="val-canvas" class="val-canvas" aria-label="ภาพที่จับไว้พร้อมเส้นมุม"></canvas>
+          <p id="val-values" class="val-values"></p>
+          <label class="consent"><input id="val-consent" type="checkbox"> ได้รับความยินยอมเป็นลายลักษณ์อักษรให้บันทึกภาพของผู้เข้าร่วมแล้ว (ภาพจะดาวน์โหลดลงเครื่องนี้เท่านั้น แอปไม่เก็บภาพ)</label>
+          <div class="calib-actions">
+            <button id="val-save" class="btn btn-primary" type="button">บันทึกค่า</button>
+            <button id="val-dl-raw" class="btn" type="button" disabled>ภาพต้นฉบับ (ไม่มีเส้น)</button>
+            <button id="val-dl-annot" class="btn" type="button" disabled>ภาพมีเส้นมุม</button>
+            <button id="val-discard" class="btn btn-ghost" type="button">ทิ้ง</button>
+          </div>
+        </div>
+        <h4 class="val-h">ภาพที่บันทึกแล้ว · กรอกค่าที่วัดเองจากภาพ</h4>
+        <div id="val-list"></div>
+        <div id="val-stats" class="agree-grid"></div>
       </section>
 
       <!-- โหมดทดสอบความแม่นยำ -->
@@ -280,6 +307,58 @@
     </div>
   </dialog>
 
+  <!-- ───────── โหมดวิจัย ───────── -->
+  <dialog id="research-dialog" class="dialog" aria-labelledby="research-title">
+    <div class="dialog-inner">
+      <header class="dialog-head">
+        <h2 id="research-title">โหมดวิจัย</h2>
+        <button id="rs-x" class="btn btn-icon" type="button" aria-label="ปิด">✕</button>
+      </header>
+      <div class="dialog-body">
+        <fieldset>
+          <legend>ตั้งค่าผู้เข้าร่วม</legend>
+          <label class="row"><input id="rs-enabled" type="checkbox"> เปิดโหมดวิจัย (บันทึกข้อมูลรายเซสชัน)</label>
+          <div id="rs-fields" class="rs-fields">
+            <label>รหัสผู้เข้าร่วม <input id="rs-pid" type="text" maxlength="7" placeholder="P001" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+            <label>กลุ่ม <select id="rs-group"></select></label>
+            <label>มุมกล้อง <select id="rs-view"></select></label>
+            <label class="row"><input id="rs-primary" type="checkbox" checked> วัดเฉพาะตัวชี้วัดหลัก (คอยื่น + ไหล่เอียง)</label>
+          </div>
+          <p class="hint">รหัสต้องเป็นตัวอักษรอังกฤษ 1–3 ตัวตามด้วยตัวเลข 2–4 หลัก (เช่น P001) — <b>ห้ามใช้ชื่อจริง</b> เก็บตารางจับคู่รหัสกับชื่อไว้แยกต่างหาก ไม่ใช่ในแอป</p>
+          <p id="rs-lock-note" class="hint lock-note hidden">ตั้งค่าถูกล็อกจากลิงก์ของผู้วิจัย เพื่อไม่ให้ผู้เข้าร่วมเปลี่ยนกลุ่มเอง</p>
+          <div class="row-actions">
+            <button id="rs-lock" class="btn" type="button">ล็อกการตั้งค่า</button>
+            <button id="rs-unlock" class="btn btn-ghost hidden" type="button">ปลดล็อก (สำหรับผู้วิจัย)</button>
+          </div>
+          <label class="rs-link">ลิงก์สำหรับผู้เข้าร่วมคนนี้ (ล็อกกลุ่มให้อัตโนมัติ)
+            <span class="row"><input id="rs-link" type="text" readonly><button id="rs-copy-link" class="btn" type="button">คัดลอก</button></span>
+          </label>
+          <p id="rs-pitch" class="hint"></p>
+        </fieldset>
+        <fieldset>
+          <legend>ข้อมูลที่บันทึกในเครื่องนี้</legend>
+          <div id="rs-data"></div>
+          <div class="row-actions">
+            <button id="rs-dl-sessions" class="btn" type="button">CSV รายเซสชัน</button>
+            <button id="rs-dl-minutes" class="btn" type="button">CSV รายนาที</button>
+            <button id="rs-dl-validation" class="btn" type="button">CSV ตรวจสอบความแม่นยำ</button>
+          </div>
+          <p class="hint">ไฟล์ CSV มีแค่ตัวเลขและรหัสผู้เข้าร่วม ไม่มีภาพ · ส่งออกทุกสัปดาห์เพื่อสำรองข้อมูล</p>
+        </fieldset>
+        <fieldset>
+          <legend>ตรวจสอบความแม่นยำ</legend>
+          <p class="hint">จับภาพนิ่งพร้อมค่ามุม แล้วกรอกค่าที่วัดเองจากภาพถ่ายด้านข้าง ระบบคำนวณ Bland–Altman, MAE และ ICC ให้</p>
+          <button id="rs-open-validation" class="btn" type="button">เปิดเครื่องมือตรวจสอบความแม่นยำ</button>
+        </fieldset>
+      </div>
+      <footer class="dialog-foot">
+        <button id="rs-clear" class="btn btn-danger" type="button">ลบข้อมูลวิจัยทั้งหมด</button>
+        <span class="spacer"></span>
+        <button id="rs-close" class="btn btn-primary" type="button">เสร็จสิ้น</button>
+      </footer>
+    </div>
+  </dialog>
+
   <!-- ───────── ผลทดสอบความแม่นยำ ───────── -->
   <dialog id="eval-dialog" class="dialog dialog-wide" aria-labelledby="eval-title">
     <div class="dialog-inner">
@@ -316,6 +395,7 @@
           <li>การตั้งค่า (โหมด, Quiet Hours, การแจ้งเตือน)</li>
           <li>สรุปสถิติเซสชันย้อนหลังสูงสุด 20 รอบ (ตัวเลขเท่านั้น ไม่มีภาพ)</li>
           <li>ผลทดสอบความแม่นยำ (รหัสผู้ทดสอบที่คุณตั้งเอง ท่าที่ทำ มุมที่วัดได้ — ไม่มีภาพ) ซึ่งดาวน์โหลดเป็น CSV ได้</li>
+          <li>โหมดวิจัย: รหัสผู้เข้าร่วม (ไม่ใช่ชื่อ) กลุ่ม และสรุปตัวเลขรายเซสชัน/รายนาที — ภาพสำหรับตรวจสอบความแม่นยำจะถูก <b>ดาวน์โหลดลงเครื่องเฉพาะเมื่อผู้วิจัยกดเองและยืนยันว่าได้รับความยินยอมแล้ว</b> แอปไม่เก็บภาพไว้</li>
         </ul>
         <p>ข้อมูลเหล่านี้อยู่ใน localStorage ของเบราว์เซอร์นี้เท่านั้น และลบได้ทุกเมื่อที่ <b>ตั้งค่า → ข้อมูลในเครื่อง</b></p>
         <h3>การเชื่อมต่ออินเทอร์เน็ต</h3>

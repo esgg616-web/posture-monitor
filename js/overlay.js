@@ -64,6 +64,18 @@ export class Overlay {
       line(ctx, P(lm[a]), P(lm[b]));
     }
 
+    // กลุ่มควบคุม: โครงกระดูกสีกลาง ไม่มีตัวเลข/สีสถานะ
+    if (opts.blind) {
+      for (const i of JOINTS) if (ok(i)) dot(ctx, P(lm[i]), 4.5 * s, COLORS.joint);
+      return;
+    }
+
+    if (m?.valid && m.view === 'side') {
+      drawSide(ctx, m, P, lm, col('neck'), s, mirror, W);
+      for (const i of JOINTS) if (ok(i)) dot(ctx, P(lm[i]), 4.5 * s, COLORS.joint);
+      return;
+    }
+
     if (m?.valid) {
       const shL = P(lm[LM.LEFT_SHOULDER]);
       const shR = P(lm[LM.RIGHT_SHOULDER]);
@@ -129,6 +141,36 @@ export class Overlay {
     }
 
     for (const i of JOINTS) if (ok(i)) dot(ctx, P(lm[i]), 4.5 * s, COLORS.joint);
+  }
+}
+
+/** มุมกล้องด้านข้าง: เส้นไหล่→หู, เส้นแนวราบไปทางที่หน้าหัน, ส่วนโค้งแสดงมุม */
+function drawSide(ctx, m, P, lm, color, s, mirror, W) {
+  const sh = P(lm[m.side === 'left' ? LM.LEFT_SHOULDER : LM.RIGHT_SHOULDER]);
+  const ear = P(lm[m.side === 'left' ? LM.LEFT_EAR : LM.RIGHT_EAR]);
+  const len = Math.hypot(ear.x - sh.x, ear.y - sh.y);
+  const faceDir = Math.sign((mirror ? -1 : 1) * m.facing) || dir;
+  ctx.setLineDash([8 * s, 8 * s]);
+  ctx.strokeStyle = COLORS.ref;
+  ctx.lineWidth = 2 * s;
+  line(ctx, sh, { x: sh.x + faceDir * len * 1.1, y: sh.y });
+  ctx.setLineDash([]);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 6 * s;
+  line(ctx, sh, ear);
+  // ส่วนโค้งระหว่างแนวราบกับเส้นไหล่→หู
+  // มุมใน canvas วัดตามเข็มนาฬิกา (y ชี้ลง): หูอยู่สูงกว่าไหล่ → a1 อยู่ช่วง (−π, 0)
+  const a1 = Math.atan2(ear.y - sh.y, ear.x - sh.x);
+  ctx.lineWidth = 3 * s;
+  ctx.beginPath();
+  if (faceDir > 0) ctx.arc(sh.x, sh.y, len * 0.35, a1, 0);                   // จากเส้นหู ตามเข็มฯ ลงมาแนวราบขวา
+  else ctx.arc(sh.x, sh.y, len * 0.35, Math.PI, a1 + 2 * Math.PI);           // จากแนวราบซ้าย ตามเข็มฯ ขึ้นไปเส้นหู
+  ctx.stroke();
+  dot(ctx, ear, 7 * s, color);
+  dot(ctx, sh, 7 * s, color);
+  if (Number.isFinite(m.cvaDeg)) {
+    const lx = faceDir > 0 ? sh.x + len * 0.45 : sh.x - len * 0.45 - 190 * s;
+    label(ctx, `มุมหู–ไหล่ ${m.cvaDeg.toFixed(1)}°`, Math.max(4, Math.min(W - 200 * s, lx)), sh.y - 14 * s, color, s);
   }
 }
 

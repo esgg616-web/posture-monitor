@@ -563,3 +563,46 @@ details summary { cursor: pointer; font-size: .82rem; color: var(--accent); marg
 }
 .dialog { background: var(--surface); }
 .num, .time, .field select, .side input { background: var(--surface); color: var(--text); }
+
+/* ─────────────── โหมดวิจัย ─────────────── */
+.btn-text { width: auto; padding: 4px 12px; font-size: .86rem; }
+.badge-research { color: var(--accent); border-color: var(--accent-line); background: var(--tint-accent); font-weight: 600; }
+.badge-research[data-group="control"] { color: var(--muted); border-color: var(--line); background: var(--tint-na); }
+.dialog-body { overflow: auto; }
+.dialog-body fieldset { border: 0; border-bottom: 1px solid var(--line); margin: 0; padding: 12px 16px; }
+.dialog-body legend { font-weight: 700; padding: 0; margin-bottom: 6px; float: left; width: 100%; }
+.dialog-body legend + * { clear: both; }
+.rs-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; margin: 6px 0; }
+.rs-fields > label:not(.row) { display: flex; flex-direction: column; gap: 2px; font-size: .78rem; color: var(--muted); font-weight: 600; }
+.rs-fields .row { grid-column: 1 / -1; }
+.rs-fields.dim { opacity: .55; }
+.rs-fields input[type="text"], .rs-fields select, .rs-link input {
+  font: inherit; font-size: 16px; color: var(--text); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-height: 40px; width: 100%;
+}
+#rs-pid { text-transform: uppercase; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.rs-link { display: flex; flex-direction: column; gap: 4px; font-size: .8rem; color: var(--muted); font-weight: 600; margin-top: 8px; }
+.rs-link .row { flex-wrap: nowrap; margin: 0; }
+.rs-link input { font-size: 13px; }
+.lock-note { color: var(--warn-ink); }
+.val-pending { margin: 10px 0; }
+.val-canvas { width: 100%; height: auto; border-radius: 10px; background: var(--stage-bg); display: block; }
+.val-values { font-size: .86rem; margin: 6px 0; }
+.val-h { margin: 14px 0 6px; font-size: .9rem; }
+.num-in { width: 84px; font: inherit; font-size: 16px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; background: var(--surface); color: var(--text); }
+.btn-sm { min-height: 32px; padding: 4px 8px; font-size: .8rem; }
+.agree-grid { display: grid; gap: 10px; margin-top: 10px; }
+.agree { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.agree h4 { margin: 0 0 6px; font-size: .86rem; }
+.agree dl { display: grid; grid-template-columns: auto auto; gap: 2px 10px; margin: 0; font-size: .84rem; font-variant-numeric: tabular-nums; }
+.agree dt { color: var(--muted); }
+.agree dd { margin: 0; text-align: right; font-weight: 600; }
+
+/* กลุ่มควบคุม: ซ่อน feedback ท่าทางทั้งหมด (การเห็นตัวเลขก็ทำให้กลุ่มควบคุมปนเปื้อน) */
+body.blinded .metric-grid,
+body.blinded .hud-bottom,
+body.blinded .score-now,
+body.blinded #btn-false-alarm,
+body.blinded #btn-eval,
+body.blinded #pill-seated { display: none !important; }
+.summary[data-state="recording"] { border-left-color: var(--na); }

@@ -260,6 +260,7 @@ export class UI {
       calibrating: 'กำลังปรับเทียบ',
       notlive: 'ตรวจไม่พบการเคลื่อนไหวจริง',
       break: 'ถึงเวลาพัก',
+      recording: 'กำลังบันทึกข้อมูล',
       idle: 'พร้อมเริ่ม',
     };
     this.el.summary.dataset.state = state;
@@ -330,7 +331,7 @@ export class UI {
     const f = items.forward;
     if (off('forward')) set('forward', 'na', 'ปิด', 'ปิดการตรวจในโหมด Accessibility');
     else set('forward', f.status, f.available ? `${fmt(Math.max(0, f.dev), 1)} ซม.` : '–',
-      Number.isFinite(f.load) ? `ภาระคอ ≈ ${fmt(f.load, 1)} กก. (ท่าตรง ≈ 5 กก.)` : undefined);
+      Number.isFinite(f.load) ? `ภาระคอ ≈ ${fmt(f.load, 1)} กก. (ค่าประมาณจากแบบจำลอง ไม่ใช่ค่าที่วัดจริง)` : undefined);
 
     // หลังค่อม
     const t = items.trunk;
@@ -589,7 +590,7 @@ export class UI {
       <div class="tiles">
         <div class="tile"><span>${progressMode ? 'อยู่ในช่วงปกติของตัวเอง' : 'เวลานั่งท่าดี'}</span><strong>${Math.round(r.goodPct)}%</strong><small>ของเวลาที่ประเมินได้</small></div>
         <div class="tile"><span>ระยะเวลารวม</span><strong>${dur(r.durationSec)}</strong><small>ประเมินได้ ${dur(r.evaluatedSec)} (${Math.round(r.coveragePct)}%)</small></div>
-        <div class="tile"><span>ภาระคอเฉลี่ย</span><strong>${r.neckLoadAvg != null ? `${r.neckLoadAvg.toFixed(1)} กก.` : '–'}</strong><small>${r.neckLoadMax != null ? `สูงสุด ${r.neckLoadMax.toFixed(1)} กก. · ท่าตรง ≈ 5 กก.` : 'ไม่มีข้อมูล'}</small></div>
+        <div class="tile"><span>ภาระคอเฉลี่ย (ค่าประมาณ)</span><strong>${r.neckLoadAvg != null ? `${r.neckLoadAvg.toFixed(1)} กก.` : '–'}</strong><small>${r.neckLoadMax != null ? `สูงสุด ${r.neckLoadMax.toFixed(1)} กก. · จากแบบจำลอง ไม่ใช่ค่าที่วัดจริง` : 'ไม่มีข้อมูล'}</small></div>
         <div class="tile"><span>แรงกดหมอนรองกระดูกเอว</span><strong>${r.spinePctAvg != null ? `~${Math.round(r.spinePctAvg)}%` : '–'}</strong><small>${r.spinePctAvg != null ? 'เทียบท่ายืนตรง = 100% (ประมาณการ)' : 'ต้องเห็นสะโพกหรือมีค่าปรับเทียบไหล่/หน้า'}</small></div>
       </div>
 

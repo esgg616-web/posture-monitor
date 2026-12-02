@@ -50,7 +50,8 @@ export function sagittalAngle(lower, upper) {
  * @param {{width:number,height:number}} frame ขนาดภาพจริง (px)
  * @param {object|null} face ผลจาก computeFaceMetrics (head-pose.js)
  */
-export function computeMetrics(lm, world, frame, face = null) {
+export function computeMetrics(lm, world, frame, face = null, { view = 'front' } = {}) {
+  if (view === 'side') return computeSideMetrics(lm, frame);
   const { width, height } = frame;
   const px = (p) => ({ x: p.x * width, y: p.y * height });
 
@@ -66,6 +67,7 @@ export function computeMetrics(lm, world, frame, face = null) {
 
   const m = {
     valid: true,
+    view: 'front',
     shoulderWidthPx,
     shoulderWidthNorm: shoulderWidthPx / width,
     shoulderMidPx: shMid,
@@ -79,12 +81,17 @@ export function computeMetrics(lm, world, frame, face = null) {
   m.earSide = earSide;
   if (earSide) {
     const ear2 = px(earOf(lm, earSide));
+    m.earPx = ear2;          // พิกัดในภาพ (ใช้ในระเบียนตรวจสอบความแม่นยำ)
+    m.shoulderPx = shMid;
     m.neckHeightRatio = (shMid.y - ear2.y) / shoulderWidthPx;
     if (vis(lm[LM.NOSE]) > 0.5) m.headPitchProxy = (px(lm[LM.NOSE]).y - ear2.y) / shoulderWidthPx;
     if (world) {
       const s = sagittalAngle(mid(world[LM.LEFT_SHOULDER], world[LM.RIGHT_SHOULDER]), earOf(world, earSide));
       m.neckAngle = s.angle;
       m.headForwardCm = s.forwardM * 100;
+      // มุมหู–ไหล่เทียบแนวราบ (ตัวแทน CVA) จากความลึกที่โมเดลประมาณ — กล้องหน้าคลาดเคลื่อนได้มาก
+      m.cvaDeg = 90 - s.angle;
+      m.cvaSource = 'front3d';
     }
   }
 
@@ -136,8 +143,62 @@ export function computeMetrics(lm, world, frame, face = null) {
   return m;
 }
 
+/**
+ * มุมกล้องด้านข้าง (แนว sagittal ตั้งฉากกับผู้ใช้): วัดมุมหู–ไหล่จากภาพ 2 มิติโดยตรง ไม่ต้องอาศัยความลึก
+ *
+ *   cvaDeg = มุมระหว่างแนวราบ (ทิศที่หน้าหันไป) กับเส้นจากไหล่ไปหู
+ *            ~90° = หูอยู่เหนือไหล่พอดี · ยิ่งน้อย = ศีรษะยื่นไปหน้ามาก · >90° = หูอยู่หลังไหล่
+ *
+ * หมายเหตุสำคัญ: CVA ตามนิยามทางคลินิกใช้ "ติ่งหู (tragus) – C7" แต่ Pose ไม่มีจุด C7
+ * จึงใช้ "หู – ไหล่ (ใกล้ acromion)" แทน ค่าจะสูงกว่า CVA จริงอย่างเป็นระบบ (C7 อยู่หลังไหล่)
+ * → ต้องตรวจสอบกับภาพถ่ายด้านข้างก่อนใช้เป็นผลลัพธ์ (ดู docs/RESEARCH.md)
+ */
+export function computeSideMetrics(lm, frame) {
+  const { width, height } = frame;
+  const px = (p) => ({ x: p.x * width, y: p.y * height });
+  const sideScore = (ear, sh) => vis(lm[ear]) + vis(lm[sh]);
+  const left = sideScore(LM.LEFT_EAR, LM.LEFT_SHOULDER);
+  const right = sideScore(LM.RIGHT_EAR, LM.RIGHT_SHOULDER);
+  const useLeft = left >= right;
+  const earI = useLeft ? LM.LEFT_EAR : LM.RIGHT_EAR;
+  const shI = useLeft ? LM.LEFT_SHOULDER : LM.RIGHT_SHOULDER;
+  if (vis(lm[earI]) < 0.5 || vis(lm[shI]) < 0.5) return { valid: false, view: 'side', reason: 'side-landmarks' };
+
+  const ear = px(lm[earI]);
+  const sh = px(lm[shI]);
+  const nose = vis(lm[LM.NOSE]) > 0.3 ? px(lm[LM.NOSE]) : null;
+  // ทิศที่หน้าหันไปในภาพ: จมูกอยู่ทางไหนของหู (ไม่ขึ้นกับการกลับภาพ)
+  const facing = nose ? Math.sign(nose.x - ear.x) || 1 : 1;
+  const up = sh.y - ear.y;                      // หูสูงกว่าไหล่ = บวก
+  const forward = (ear.x - sh.x) * facing;      // หูอยู่หน้าไหล่ = บวก
+  const earShoulderPx = Math.hypot(ear.x - sh.x, ear.y - sh.y);
+  if (earShoulderPx < 1 || up <= 0) return { valid: false, view: 'side', reason: 'side-geometry' };
+
+  const cvaDeg = Math.atan2(up, forward) * DEG;
+  return {
+    valid: true,
+    view: 'side',
+    side: useLeft ? 'left' : 'right',
+    facing,
+    cvaDeg,
+    cvaSource: 'side2d',
+    neckAngle: 90 - cvaDeg,          // ให้ตรรกะเดิม (มุมจากแนวดิ่ง) ใช้ต่อได้
+    headForwardRatio: forward / earShoulderPx,
+    shoulderTilt: null,              // มุมข้างมองไหล่เอียงไม่ได้ — ต้องใช้กล้องหน้า
+    earSide: useLeft ? 'left' : 'right',
+    earPx: ear,
+    shoulderPx: sh,
+    // ใช้ระยะหู–ไหล่เป็น "ขนาดตัว" แทนความกว้างไหล่ (ใช้ normalize การเคลื่อนไหว/การล็อกคน)
+    shoulderWidthPx: earShoulderPx,
+    shoulderWidthNorm: earShoulderPx / width,
+    shoulderMidPx: sh,
+    face: false,
+    hipsVisible: false,
+  };
+}
+
 /** ค่าที่ใช้บันทึกเป็นตัวอย่างสำหรับปรับเทียบ/ประวัติ */
-export const VALUE_KEYS = ['neckAngle', 'headForwardCm', 'headPitch', 'trunkAngle', 'shoulderFaceRatio', 'shoulderTilt', 'headYaw'];
+export const VALUE_KEYS = ['neckAngle', 'headForwardCm', 'headPitch', 'trunkAngle', 'shoulderFaceRatio', 'shoulderTilt', 'headYaw', 'cvaDeg'];
 
 export function metricValues(m) {
   const out = {};

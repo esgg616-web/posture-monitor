@@ -7,6 +7,8 @@ const DEG = 180 / Math.PI;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export const FACE_LM = {
+  FOREHEAD: 10,      // กลางหน้าผาก
+  CHIN: 152,         // ปลายคาง
   CHEEK_R: 234,      // ขอบหน้าด้านขวาของผู้ใช้ (ซ้ายของภาพ)
   CHEEK_L: 454,
   IRIS_A: [469, 470, 471, 472],   // ขอบม่านตาข้างหนึ่ง (ขวา, บน, ซ้าย, ล่าง)
@@ -14,7 +16,7 @@ export const FACE_LM = {
 };
 
 /** จุดบนใบหน้าที่ต้องกรองด้วย One Euro Filter */
-export const FACE_KEY_INDICES = [FACE_LM.CHEEK_R, FACE_LM.CHEEK_L, 468, ...FACE_LM.IRIS_A, 473, ...FACE_LM.IRIS_B];
+export const FACE_KEY_INDICES = [FACE_LM.FOREHEAD, FACE_LM.CHIN, FACE_LM.CHEEK_R, FACE_LM.CHEEK_L, 468, ...FACE_LM.IRIS_A, 473, ...FACE_LM.IRIS_B];
 
 /**
  * ดึงเมทริกซ์หมุน 3×3 จาก 4×4 (ตรวจเองว่าเป็น column-major หรือ row-major
@@ -42,6 +44,79 @@ export function eulerFromRotation(R) {
     yaw: Math.atan2(f.x, f.z) * DEG,
     roll: Math.atan2(R[1][0], R[0][0]) * DEG,
   };
+}
+
+/**
+ * มุมก้มศีรษะจากจุดบนใบหน้าโดยตรง (วิธีที่ 2 — ใช้ตรวจทิศของวิธีเมทริกซ์)
+ * ระบบพิกัดของ Face Landmarker (ตามเอกสาร): y ภาพชี้ลง, z ยิ่งน้อย = ยิ่งใกล้กล้อง, z สเกลเดียวกับ x
+ * ก้มหน้า → คางถอยห่างกล้อง (z มากขึ้น) และหน้าผากเข้าใกล้กล้อง → ค่าบวก
+ * ค่าสัมบูรณ์มี offset ตามรูปหน้าแต่ละคน ใช้ดู "ทิศ/การเปลี่ยนแปลง" เท่านั้น
+ */
+export function landmarkPitch(lm, frame) {
+  const f = lm?.[FACE_LM.FOREHEAD];
+  const c = lm?.[FACE_LM.CHIN];
+  if (!f || !c || !Number.isFinite(f.z) || !Number.isFinite(c.z)) return null;
+  const dy = (c.y - f.y) * frame.height;
+  const dz = (c.z - f.z) * frame.width;
+  if (dy <= 0) return null;
+  return Math.atan2(dz, dy) * DEG;
+}
+
+/** ค่าสหสัมพันธ์ Pearson */
+export function pearson(xs, ys) {
+  const n = Math.min(xs.length, ys.length);
+  if (n < 3) return null;
+  let mx = 0;
+  let my = 0;
+  for (let i = 0; i < n; i++) { mx += xs[i]; my += ys[i]; }
+  mx /= n; my /= n;
+  let sxy = 0;
+  let sxx = 0;
+  let syy = 0;
+  for (let i = 0; i < n; i++) {
+    const a = xs[i] - mx;
+    const b = ys[i] - my;
+    sxy += a * b; sxx += a * a; syy += b * b;
+  }
+  return sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : null;
+}
+
+const sd = (arr) => {
+  const m = arr.reduce((a, b) => a + b, 0) / arr.length;
+  return Math.sqrt(arr.reduce((a, b) => a + (b - m) ** 2, 0) / arr.length);
+};
+
+/**
+ * ตรวจทิศมุมก้ม-เงยขณะใช้งานจริง: เทียบ pitch จากเมทริกซ์กับ pitch จากจุดบนใบหน้า
+ * ต้องมีการก้ม-เงยจริงพอสมควร (SD ≥ 3°) จึงตัดสิน · สวนทางชัดเจน (r ≤ −0.5) → กลับเครื่องหมาย
+ */
+export class PitchSignVerifier {
+  constructor({ window = 300, minSamples = 60, minSd = 3, threshold = 0.5 } = {}) {
+    Object.assign(this, { window, minSamples, minSd, threshold });
+    this.reset();
+  }
+
+  reset() {
+    this.a = [];
+    this.b = [];
+    this.status = 'pending';   // 'pending' | 'ok' | 'flipped'
+    this.r = null;
+  }
+
+  get sign() { return this.status === 'flipped' ? -1 : 1; }
+
+  add(matrixPitch, lmPitch) {
+    if (!Number.isFinite(matrixPitch) || !Number.isFinite(lmPitch)) return this.status;
+    this.a.push(matrixPitch);
+    this.b.push(lmPitch);
+    if (this.a.length > this.window) { this.a.shift(); this.b.shift(); }
+    if (this.a.length >= this.minSamples && sd(this.a) >= this.minSd && sd(this.b) >= this.minSd) {
+      this.r = pearson(this.a, this.b);
+      if (this.r != null && this.r >= this.threshold) this.status = 'ok';
+      else if (this.r != null && this.r <= -this.threshold) this.status = 'flipped';
+    }
+    return this.status;
+  }
 }
 
 export function focalFromFov(widthPx, hfovDeg) {
@@ -87,6 +162,7 @@ export function computeFaceMetrics(lm, matrix, blendshapes, frame, { hfovDeg, ir
 
   const R = rotationFromMatrix(matrix);
   if (R) Object.assign(out, eulerFromRotation(R));
+  out.pitchLm = landmarkPitch(lm, frame);
 
   out.focalPx = focalFromFov(frame.width, hfovDeg);
   out.irisPx = irisDiameterPx(lm, frame);

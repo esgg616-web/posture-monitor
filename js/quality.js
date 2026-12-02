@@ -42,6 +42,7 @@ export class LightMeter {
  * @returns {{level:'good'|'fair'|'poor', confidence:number, reasons:string[]}}
  */
 export function assessQuality(lm, light, metrics) {
+  if (metrics?.view === 'side') return assessSideQuality(lm, light, metrics);
   const hard = [];
   const soft = [];
 
@@ -72,6 +73,30 @@ export function assessQuality(lm, light, metrics) {
   if (hard.length || confidence < 0.55) level = 'poor';
   else if (soft.length || confidence < 0.75) level = 'fair';
 
+  return { level, confidence, reasons: [...hard, ...soft] };
+}
+
+/** มุมกล้องด้านข้าง: ต้องเห็นหูและไหล่ข้างที่หันเข้ากล้องชัด ๆ */
+function assessSideQuality(lm, light, metrics) {
+  const hard = [];
+  const soft = [];
+  const pairs = [[LM.LEFT_EAR, LM.LEFT_SHOULDER], [LM.RIGHT_EAR, LM.RIGHT_SHOULDER]];
+  const best = Math.max(...pairs.map(([e, s]) => Math.min(vis(lm[e]), vis(lm[s]))));
+  const confidence = best;
+  if (!metrics?.valid) hard.push('มองไม่เห็นหูและไหล่ด้านที่หันเข้ากล้อง — หันข้างให้กล้องตรง ๆ');
+  if (light?.dark) hard.push('แสงน้อยเกินไป');
+  if (light?.backlit) soft.push('ย้อนแสง — ลองหันหน้าเข้าหาแสง');
+  if (light?.bright) soft.push('แสงจ้าเกินไป');
+  if (metrics?.valid) {
+    if (metrics.shoulderWidthNorm < 0.06) soft.push('อยู่ไกลกล้องเกินไป');
+    if (metrics.shoulderWidthNorm > 0.5) soft.push('อยู่ใกล้กล้องเกินไป');
+    const edge = (p) => p.x < 0.02 || p.x > 0.98 || p.y < 0.02 || p.y > 0.98;
+    const s = metrics.side === 'left' ? [LM.LEFT_EAR, LM.LEFT_SHOULDER] : [LM.RIGHT_EAR, LM.RIGHT_SHOULDER];
+    if (s.some((i) => edge(lm[i]))) hard.push('หูหรือไหล่ล้นขอบภาพ');
+  }
+  let level = 'good';
+  if (hard.length || confidence < 0.55) level = 'poor';
+  else if (soft.length || confidence < 0.75) level = 'fair';
   return { level, confidence, reasons: [...hard, ...soft] };
 }
 
